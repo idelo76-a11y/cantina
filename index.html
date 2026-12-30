@@ -99,6 +99,26 @@ header h1{font-size:2rem;line-height:1.1}
 .btn.danger{color:var(--late);border-color:var(--late);background:transparent}
 label.btn{display:inline-block;color:var(--ink);cursor:pointer}
 .empty{background:var(--paper);border-radius:12px;padding:28px 20px;text-align:center}
+/* "Cosa mangi stasera?" */
+.ask{background:var(--paper);border-radius:12px;padding:14px;margin:8px 0 12px;display:flex;flex-direction:column;gap:8px}
+.ask h2{font-size:1.15rem}
+.ask h2 label{display:inline;font-size:inherit;color:var(--ink);font-family:inherit}
+.ask .row{display:flex;gap:8px}
+.ask input{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--field);color:var(--ink)}
+.ask .hint{font-size:.84rem;color:var(--muted)}
+.ask .err{font-size:.88rem;color:var(--late)}
+.ask .note{font-size:.88rem;color:var(--muted);font-style:italic}
+.ask .askfoot{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pick{display:flex;gap:12px;padding:12px 0 4px;border-top:1px solid var(--line);cursor:pointer;-webkit-tap-highlight-color:transparent;align-items:flex-start}
+.pick .rank{font-family:var(--display);font-size:1.3rem;line-height:1;color:var(--accent);min-width:1.1em;padding-top:2px;font-variant-numeric:tabular-nums}
+.pick h3{font-size:1rem;line-height:1.25}
+.pick .why{font-size:.9rem;margin-top:4px}
+/* abbinamenti nella scheda */
+.pairbox{display:flex;flex-direction:column;gap:4px}
+.pairhead{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.85rem;color:var(--muted)}
+.pairbox textarea{padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);font-size:1rem;width:100%}
+.pairbox .pmsg{font-size:.82rem;color:var(--muted);min-height:1.2em}
+.pairbox .pmsg.err{color:var(--late)}
 .empty p{color:var(--muted);margin:8px 0 16px}
 .empty .acts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 
@@ -226,6 +246,11 @@ label input,label select,label textarea{padding:9px 10px;border:1px solid var(--
     <div class="full meta" id="qtyTotal" aria-live="polite"></div>
     <label>Bere dal<input id="f-from" name="from" type="number" inputmode="numeric"></label>
     <label>Bere entro<input id="f-to" name="to" type="number" inputmode="numeric"></label>
+    <div class="full pairbox">
+      <div class="pairhead"><label for="f-pairing">Abbinamenti col cibo</label><button type="button" class="slot-x" id="btnPair">Suggerisci</button></div>
+      <textarea id="f-pairing" name="pairing" rows="3" placeholder="Si compila da solo quando aggiungi un vino, oppure tocca Suggerisci"></textarea>
+      <div class="pmsg" id="pairMsg" role="status" aria-live="polite"></div>
+    </div>
     <label class="full">Note<textarea id="f-notes" name="notes" rows="2"></textarea></label>
   </div>
   <datalist id="regionList"></datalist><datalist id="shopList"></datalist>
@@ -271,7 +296,7 @@ label input,label select,label textarea{padding:9px 10px;border:1px solid var(--
 </div></dialog>
 
 <input type="file" id="fileIn" class="vh" accept=".zip,.json,.csv,application/zip,text/csv,text/comma-separated-values,application/json,application/vnd.ms-excel,text/plain" tabindex="-1">
-<div class="busy" id="busy" role="status" aria-live="polite" hidden><div><div class="spin"></div><span id="busyText">Attendere…</span></div></div>
+<div class="busy" id="busy" role="status" aria-live="polite" hidden><div><div class="spin"></div><span id="busyText">Attendere…</span><button type="button" class="btn" id="busyStop" hidden>Interrompi</button></div></div>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="config.js"></script>
@@ -283,7 +308,7 @@ label input,label select,label textarea{padding:9px 10px;border:1px solid var(--
 const TYPES={rosso:"Rosso",bianco:"Bianco",rosato:"Rosato",spbianco:"Spumante bianco",sprose:"Spumante rosé",dolce:"Dolce",altro:"Altro"};
 const FORMATS={"0.1875":"Piccolo 0,1875 l","0.375":"Mezza 0,375 l","0.5":"0,5 l","0.75":"Standard 0,75 l","1":"Litro 1 l","1.5":"Magnum 1,5 l","3":"Doppio magnum 3 l","5":"Jeroboam 5 l","6":"Matusalemme 6 l"};
 const LOCS={cantina:"Cantina",frigo:"Frigo vini"};
-const F=["producer","name","vintage","type","format","region","grape","price","shop","from","to","notes"];
+const F=["producer","name","vintage","type","format","region","grape","price","shop","from","to","pairing","notes"];
 /* quantità divise per posizione: b.qtyBy={cantina:n,frigo:n}; b.qty = totale */
 const qAt=(b,k)=>Math.max(0,+(b.qtyBy&&b.qtyBy[k])||0);
 function locText(b){
@@ -328,7 +353,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const toast=m=>{const t=$("#toast");t.textContent=m;t.classList.add("show");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("show"),3000)};
-const busy=m=>{$("#busy").hidden=!m;if(m)$("#busyText").textContent=m};
+const busy=(m,stoppable)=>{$("#busy").hidden=!m;if(m)$("#busyText").textContent=m;$("#busyStop").hidden=!(m&&stoppable)};
 const tkey=t=>TYPES[t]?t:"altro";
 const ownPath=p=>typeof p==="string"&&!!user&&p.startsWith(user.id+"/");
 
@@ -521,7 +546,7 @@ function renderCantina(){
   const nBott=list.reduce((s,b)=>s+n(b),0);
   const value=list.reduce((s,b)=>s+(+b.price||0)*n(b),0);
   const active=fType||fRegion||fVintage||fLoc||q;
-  return `<div class="tools"><input id="q" type="search" placeholder="Cerca produttore, vino, negozio…" value="${esc(query)}">
+  return `${renderAsk()}<div class="tools"><input id="q" type="search" placeholder="Cerca produttore, vino, negozio…" value="${esc(query)}">
     <select id="sort" aria-label="Ordina"><option value="producer">Produttore</option><option value="recent">Aggiunti di recente</option><option value="vintage">Annata</option><option value="to">Da bere prima</option><option value="qty">Quantità</option><option value="price">Prezzo</option></select></div>
     <div class="filters">
       <select id="fType" aria-label="Tipologia" class="${fType?"on":""}">${opt("","Tutte le tipologie",fType)}${Object.entries(TYPES).map(([k,v])=>opt(k,v,fType)).join("")}</select>
@@ -564,6 +589,8 @@ function renderDati(){
   ${standalone?"":`<div class="section"><h3>Installa sul telefono</h3>
     ${installEvt?`<p>Aggiungi l'app alla schermata Home: si aprirà a schermo intero come le altre app.</p><div class="acts"><button class="btn primary" id="installBtn">Installa app</button></div>`
     :`<p>In Chrome tocca il menu ⋮ in alto a destra e scegli <b>Installa app</b> o <b>Aggiungi a schermata Home</b>. Su iPhone, in Safari, tocca Condividi e poi <b>Aggiungi alla schermata Home</b>.</p>`}</div>`}
+  <div class="section"><h3>Abbinamenti col cibo</h3><p>${(()=>{const n=data.bottles.filter(b=>!b.pairing&&+b.qty>0).length;return n?`${n} vini disponibili non hanno ancora un abbinamento. Claude può proporlo per tutti in una volta (circa ${Math.max(1,Math.ceil(n*0.25))} centesimi di dollaro).`:"Tutti i vini disponibili hanno un abbinamento. Quelli nuovi lo ricevono da soli quando li aggiungi."})()}</p>
+    <div class="acts"><button class="btn" id="bulkPair">Genera abbinamenti mancanti</button></div></div>
   <div class="section"><h3>Backup ed esportazione</h3><p>Scarica una copia completa della cantina: ${data.bottles.length} etichette, il diario e ${nPhotos} foto.</p>
     <div class="acts"><button class="btn primary" id="exportZip">Esporta tutto con foto (.zip)</button><button class="btn" id="exportJson">Solo dati (.json)</button><button class="btn" id="exportCsv">Tabella (.csv)</button></div></div>
   <div class="section"><h3>Importa</h3><p>Accetta il file .zip esportato da questa app o dalla versione su Claude (con le foto), un backup .json oppure un .csv, ad esempio il cellar.csv di Vivino.</p>
@@ -615,6 +642,7 @@ function openBottle(id,pre){
   const b=cur()||{type:"rosso",qty:1,qtyBy:{cantina:1,frigo:0},format:"0.75",...(pre||{})};
   $("#dlgTitle").textContent=id?"Modifica bottiglia":"Nuova bottiglia";
   F.forEach(k=>$("#f-"+k).value=b[k]??"");
+  $("#pairMsg").className="pmsg";$("#pairMsg").textContent=id?"":"Claude li propone da solo quando salvi il vino.";
   $("#f-qc").value=qAt(b,"cantina");$("#f-qf").value=qAt(b,"frigo");updQtyTotal();
   if(!$("#f-format").value)$("#f-format").value="0.75";
   touched=new Set(id?F.filter(k=>b[k]!==""&&b[k]!=null):[]);
@@ -718,12 +746,123 @@ async function readPhotos(){
   }
 }
 
+/* ================= sommelier: abbinamenti e "cosa bevo con…" ================= */
+const AI_ERR={...READ_ERR,
+  nessuna_foto:"La funzione read-label su Supabase va aggiornata per gli abbinamenti: sostituisci il suo codice con la versione nuova e fai Deploy.",
+  richiesta_non_valida:"Richiesta non valida: controlla che il vino abbia almeno produttore o nome.",
+  risposta_non_leggibile:"Claude non ha dato una risposta utilizzabile: riprova."};
+async function aiCall(body){
+  const {data:res,error}=await sb.functions.invoke("read-label",{body});
+  if(error){
+    let code="rete";
+    try{const ctx=error.context;if(ctx&&typeof ctx.json==="function"){code=ctx.status===404?"non_trovata":((await ctx.json()).error||"errore_anthropic")}}catch{}
+    throw {code};
+  }
+  if(!res||!res.result)throw {code:"risposta_non_leggibile"};
+  return res.result;
+}
+const aiMsg=e=>(e&&AI_ERR[e.code])||"Non è stato possibile chiedere a Claude: riprova.";
+function wineForAI(b){
+  const s=status(b);
+  return {id:b.id,producer:b.producer,name:b.name,vintage:b.vintage||"",type:TYPES[tkey(b.type)],region:b.region||"",grape:b.grape||"",
+    status:s?s.t:"",where:locText(b),pairing:b.pairing||""};
+}
+async function fetchPairing(b){const r=await aiCall({mode:"pairing",wine:wineForAI(b)});return String(r.pairing||"").trim()}
+
+/* nella scheda: pulsante Suggerisci */
+let pairBusy=false;
+$("#btnPair").addEventListener("click",async()=>{
+  if(pairBusy)return;
+  const w={};["producer","name","vintage","type","region","grape"].forEach(k=>w[k]=$("#f-"+k).value.trim());
+  if(!w.producer&&!w.name){$("#pairMsg").className="pmsg err";$("#pairMsg").textContent="Inserisci prima produttore o nome del vino.";return}
+  pairBusy=true;$("#btnPair").disabled=true;$("#pairMsg").className="pmsg";$("#pairMsg").textContent="Chiedo a Claude…";
+  try{
+    const p=await fetchPairing({...w,id:editingId||"nuovo"});
+    if(!p)throw {code:"risposta_non_leggibile"};
+    $("#f-pairing").value=p;touched.add("pairing");
+    $("#pairMsg").textContent="Proposta di Claude: puoi modificarla prima di salvare.";
+  }catch(e){$("#pairMsg").className="pmsg err";$("#pairMsg").textContent=aiMsg(e)}
+  finally{pairBusy=false;$("#btnPair").disabled=false}
+});
+
+/* abbinamento automatico per ogni vino nuovo, in sottofondo dopo il salvataggio */
+async function autoPair(id){
+  const b=data.bottles.find(x=>x.id===id);if(!b||b.pairing)return;
+  try{
+    const p=await fetchPairing(b);
+    const now=data.bottles.find(x=>x.id===id);
+    if(!p||!now||now.pairing)return;
+    now.pairing=p;save();
+    if($("#dlgBottle").open&&editingId===id&&!touched.has("pairing")&&!$("#f-pairing").value)$("#f-pairing").value=p;
+    if(!$("#dlgBottle").open)render();
+    toast(`Abbinamenti pronti per ${now.producer}`);
+  }catch(e){
+    if(e&&e.code==="nessuna_foto")toast("Abbinamento automatico non attivo: aggiorna la funzione read-label su Supabase");
+  }
+}
+
+/* in Dati: genera gli abbinamenti mancanti */
+let bulkStop=false;
+$("#busyStop").addEventListener("click",()=>{bulkStop=true;$("#busyText").textContent="Interrompo dopo questo vino…"});
+async function bulkPair(){
+  const todo=data.bottles.filter(b=>!b.pairing&&+b.qty>0);
+  if(!todo.length){toast("Tutti i vini disponibili hanno già un abbinamento");return}
+  if(!await ask("Generare gli abbinamenti?",`Claude propone gli abbinamenti per ${todo.length} vini senza. Costo stimato: circa ${Math.max(1,Math.ceil(todo.length*0.25))} centesimi di dollaro dal credito Anthropic. Puoi interrompere quando vuoi.`,"Genera"))return;
+  bulkStop=false;let done=0,fail=0;
+  for(const b of todo){
+    if(bulkStop)break;
+    busy(`Abbinamenti ${done+fail+1} di ${todo.length}…`,true);
+    try{const p=await fetchPairing(b);if(p&&!b.pairing){b.pairing=p;done++}else fail++}
+    catch(e){fail++;if(e&&(e.code==="nessuna_foto"||e.code==="errore_anthropic"||e.code==="chiave_mancante"||e.code==="accesso_richiesto")){busy(null);toast(aiMsg(e));break}}
+    if(done&&done%5===0)save();
+  }
+  busy(null);save();render();
+  toast(`Abbinamenti aggiunti a ${done} vini${fail?`, ${fail} non riusciti`:""}${bulkStop?" (interrotto)":""}`);
+}
+
+/* schermata principale: "Cosa mangi stasera?" */
+let askDish="",askState=null,askToken=0;
+function renderAsk(){
+  const st=askState;
+  let res="";
+  if(st&&st.loading)res=`<div class="hint" style="display:flex;gap:8px;align-items:center"><div class="spin"></div>Claude sceglie tra le tue bottiglie…</div>`;
+  else if(st&&st.error)res=`<div class="err">${esc(st.error)}</div>`;
+  else if(st&&st.picks){
+    const rows=st.picks.map((p,i)=>{const b=data.bottles.find(x=>x.id===p.id);if(!b)return "";
+      return `<div class="pick" data-open="${esc(b.id)}"><span class="rank">${i+1}</span>${thumb(b)}<div class="info">
+        <h3>${esc(b.producer)}</h3><div>${esc(b.name)}${b.vintage?" "+esc(b.vintage):""}</div>
+        <div class="meta">${esc([TYPES[tkey(b.type)],locText(b)].filter(Boolean).join(", "))}</div>
+        <div class="why">${esc(p.why)}</div>
+        <div class="row-actions"><button class="btn primary" data-drink="${esc(b.id)}" ${+b.qty>0?"":"disabled"}>Stappa</button></div>
+      </div></div>`}).join("");
+    res=(rows||`<div class="hint">Nessuna bottiglia adatta trovata.</div>`)+(st.note?`<div class="note">${esc(st.note)}</div>`:"")+
+      `<div class="askfoot"><span class="hint">Consiglio di Claude per: ${esc(st.dish)}</span><button type="button" class="linkbtn" id="askClear">Chiudi</button></div>`;
+  }
+  return `<form class="ask" id="askForm" novalidate><h2><label for="askDish">Cosa mangi stasera?</label></h2>
+    <div class="row"><input id="askDish" type="text" enterkeyhint="search" autocomplete="off" placeholder="es. risotto ai funghi porcini" value="${esc(askDish)}" maxlength="200">
+    <button type="submit" class="btn primary" ${st&&st.loading?"disabled":""}>Consiglia</button></div>${res}</form>`;
+}
+async function runAsk(){
+  const dish=askDish.trim();if(!dish)return;
+  const wines=data.bottles.filter(b=>+b.qty>0).map(wineForAI);
+  if(!wines.length){askState={dish,error:"Non hai bottiglie disponibili tra cui scegliere."};render();return}
+  const token=++askToken;askState={dish,loading:true};render();
+  try{
+    const r=await aiCall({mode:"suggest",dish,year:YEAR,wines});
+    if(token!==askToken)return;
+    askState={dish,picks:(r.picks||[]).filter(p=>data.bottles.some(b=>b.id===p.id)),note:r.note||""};
+  }catch(e){if(token!==askToken)return;askState={dish,error:aiMsg(e)}}
+  render();
+}
+document.addEventListener("submit",e=>{if(e.target.id==="askForm"){e.preventDefault();const i=$("#askDish");if(i)askDish=i.value;i&&i.blur();runAsk()}});
+
 /* ================= salvataggio scheda ================= */
 fB.addEventListener("submit",async e=>{
   e.preventDefault();
   const o={};F.forEach(k=>{const v=$("#f-"+k).value;o[k]=typeof v==="string"?v.trim():v});
   if(!o.producer&&!o.name){setReadbar({err:true,html:"Inserisci almeno il produttore o il nome del vino."});$("#f-producer").focus();return}
   o.producer||="—";o.name||="—";
+  if(!o.pairing&&!touched.has("pairing"))delete o.pairing; /* non cancellare un abbinamento arrivato nel frattempo */
   o.qtyBy={cantina:Math.max(0,Math.floor(+$("#f-qc").value||0)),frigo:Math.max(0,Math.floor(+$("#f-qf").value||0))};
   syncQty(o);
   const btn=$("#btnSave");btn.disabled=true;btn.textContent="Salvataggio…";
@@ -747,8 +886,9 @@ fB.addEventListener("submit",async e=>{
   const was=editingId;
   if(was)Object.assign(cur(),o);else data.bottles.push({id,addedAt:Date.now(),...o});
   readToken++;reading=false;clearPend();$("#dlgBottle").close();save();render();
-  toast(photoFail?"Bottiglia salvata, ma la foto non è stata caricata":was?"Modifiche salvate":"Bottiglia aggiunta");
+  toast(photoFail?"Bottiglia salvata, ma la foto non è stata caricata":was?"Modifiche salvate":(o.pairing?"Bottiglia aggiunta":"Bottiglia aggiunta: Claude prepara gli abbinamenti…"));
   removePhotos(toDrop);
+  if(!was&&!o.pairing)autoPair(id);
 });
 $("#btnCancel").onclick=()=>{readToken++;reading=false;clearPend();$("#dlgBottle").close()};
 $("#dlgBottle").addEventListener("cancel",()=>{readToken++;reading=false;clearPend()});
@@ -980,7 +1120,7 @@ document.addEventListener("click",async e=>{
   const t=e.target.closest("button");
   if(!t){
     if(e.target.closest("label,input,select,a"))return;
-    const it=e.target.closest(".item[data-open]");
+    const it=e.target.closest(".item[data-open],.pick[data-open]");
     if(it){openBottle(it.dataset.open);return}
     const lg=e.target.closest(".item[data-log]");
     if(lg)openLogEdit(lg.dataset.log);
@@ -999,6 +1139,8 @@ document.addEventListener("click",async e=>{
   else if(t.id==="clearF"){fType=fRegion=fVintage=fLoc=query="";render()}
   else if(t.id==="emptyAdd")openBottle(null);
   else if(t.id==="exportZip")exportZip();
+  else if(t.id==="bulkPair")bulkPair();
+  else if(t.id==="askClear"){askState=null;askDish="";askToken++;render()}
   else if(t.id==="exportJson")download(`cantina-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(data,null,2));
   else if(t.id==="exportCsv")download("cantina.csv","﻿"+toCsv());
   else if(t.id==="installBtn"&&installEvt){installEvt.prompt();installEvt=null;render()}
@@ -1008,6 +1150,7 @@ document.addEventListener("click",async e=>{
     data={bottles:[],log:[]};save();render();toast("Dati cancellati");removePhotos(paths)}}
 });
 document.addEventListener("input",e=>{
+  if(e.target.id==="askDish"){askDish=e.target.value;return}
   if(e.target.id==="q"){query=e.target.value;const pos=e.target.selectionStart;render();const q=$("#q");q.focus();q.setSelectionRange(pos,pos)}
 });
 document.addEventListener("change",e=>{
